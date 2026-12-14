@@ -1,0 +1,141 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "profiles": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['uid', 'username', 'usernameLower', 'displayName', 'online', 'lastSeenAt']) && newData.child('uid').val() === $uid"
+      }
+    },
+    "usernames": {
+      "$username": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.val() === auth.uid) && (!newData.exists() || newData.val() === auth.uid)"
+      }
+    },
+    "presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "queue": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        "offer": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || (auth.uid !== $uid && ((!data.exists() && newData.child('senderUid').val() === auth.uid && root.child('queue').child(auth.uid).exists()) || (data.child('createdAt').val() < now - 60000 && newData.child('senderUid').val() === auth.uid && root.child('queue').child(auth.uid).exists()))))",
+          ".validate": "newData.hasChildren(['senderUid', 'roomId', 'createdAt']) && newData.child('senderUid').val() !== $uid && newData.child('createdAt').isNumber()"
+        }
+      }
+    },
+    "rooms": {
+      "$roomId": {
+        "participants": {
+          ".read": "auth != null && data.child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && ((!data.exists() && (root.child('invites').child(auth.uid).child($roomId).exists() || newData.child('firstWriter').val() === true)) || (data.exists() && !newData.exists()))",
+            ".validate": "newData.hasChildren(['uid', 'displayName', 'username', 'joinedAt']) && newData.child('uid').val() === $uid"
+          }
+        },
+        "typing": {
+          ".read": "auth != null && root.child('rooms').child($roomId).child('participants').child(auth.uid).exists()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($roomId).child('participants').child(auth.uid).exists()",
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
+    "friendRequests": {
+      "$recipientUid": {
+        ".read": "auth != null && auth.uid === $recipientUid",
+        "$senderUid": {
+          ".write": "auth != null && ((auth.uid === $senderUid && !data.exists() && root.child('profiles').child($recipientUid).exists()) || ((auth.uid === $recipientUid || auth.uid === $senderUid) && !newData.exists()))",
+          ".validate": "newData.hasChildren(['senderUid', 'recipientUid', 'createdAt']) && newData.child('senderUid').val() === $senderUid && newData.child('recipientUid').val() === $recipientUid && newData.child('createdAt').isNumber()"
+        }
+      }
+    },
+    "friendRequestsOutbox": {
+      "$senderUid": {
+        ".read": "auth != null && auth.uid === $senderUid",
+        "$recipientUid": {
+          ".write": "auth != null && ((auth.uid === $senderUid && !data.exists() && newData.child('senderUid').val() === $senderUid) || (auth.uid === $recipientUid && !newData.exists()) || (auth.uid === $senderUid && !newData.exists()))",
+          ".validate": "newData.hasChildren(['senderUid', 'recipientUid', 'createdAt']) && newData.child('senderUid').val() === $senderUid && newData.child('recipientUid').val() === $recipientUid && newData.child('createdAt').isNumber()"
+        }
+      }
+    },
+    "friendships": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$friendUid": {
+          ".write": "auth != null && ((auth.uid === $uid && root.child('friendRequests').child($uid).child($friendUid).exists()) || (auth.uid === $friendUid && root.child('friendRequests').child($uid).child($friendUid).exists()))",
+          ".validate": "newData.hasChildren(['uid', 'threadId', 'since']) && newData.child('uid').val() === $friendUid && newData.child('threadId').isString() && newData.child('since').isNumber()"
+        }
+      }
+    },
+    "threads": {
+      "$threadId": {
+        ".read": "auth != null && data.child('members').child(auth.uid).val() === true",
+        ".write": "auth != null && !data.exists() && newData.child('members').child(auth.uid).val() === true && ((newData.child('uidA').val() === auth.uid && root.child('friendships').child(auth.uid).child(newData.child('uidB').val()).exists()) || (newData.child('uidB').val() === auth.uid && root.child('friendships').child(auth.uid).child(newData.child('uidA').val()).exists()))",
+        ".validate": "newData.hasChildren(['uidA', 'uidB', 'members', 'createdAt', 'updatedAt']) && newData.child('uidA').val() !== newData.child('uidB').val() && newData.child('members').numChildren() === 2 && newData.child('members').child(newData.child('uidA').val()).val() === true && newData.child('members').child(newData.child('uidB').val()).val() === true && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
+        "messages": {
+          "$messageId": {
+            ".write": "auth != null && root.child('threads').child($threadId).child('members').child(auth.uid).val() === true && !data.exists() && newData.child('senderUid').val() === auth.uid",
+            ".validate": "newData.hasChildren(['senderUid', 'text', 'createdAt']) && newData.child('senderUid').isString() && newData.child('text').isString() && newData.child('text').val().length <= 280 && newData.child('createdAt').isNumber()"
+          }
+        },
+        "lastMessage": {
+          ".write": "auth != null && root.child('threads').child($threadId).child('members').child(auth.uid).val() === true && newData.child('senderUid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['senderUid', 'text', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length <= 280 && newData.child('createdAt').isNumber()"
+        },
+        "updatedAt": {
+          ".write": "auth != null && root.child('threads').child($threadId).child('members').child(auth.uid).val() === true",
+          ".validate": "newData.isNumber()"
+        },
+        "readAt": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('threads').child($threadId).child('members').child(auth.uid).val() === true",
+            ".validate": "newData.isNumber()"
+          }
+        },
+        "typing": {
+          ".read": "auth != null && root.child('threads').child($threadId).child('members').child(auth.uid).val() === true",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('threads').child($threadId).child('members').child(auth.uid).val() === true",
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
+    "messages": {
+      "$roomId": {
+        ".read": "auth != null && root.child('rooms').child($roomId).child('participants').child(auth.uid).exists()",
+        "$messageId": {
+          ".write": "auth != null && root.child('rooms').child($roomId).child('participants').child(auth.uid).exists() && !data.exists() && newData.child('senderUid').val() === auth.uid",
+          ".validate": "newData.hasChildren(['senderUid', 'text', 'createdAt']) && newData.child('senderUid').isString() && newData.child('text').isString() && newData.child('text').val().length <= 280 && newData.child('createdAt').isNumber() && (data.exists() || newData.child('senderUid').val() === auth.uid)",
+          "readings": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && !root.child('messages').child($roomId).child($messageId).child('verifiedBy').exists() && root.child('rooms').child($roomId).child('participants').child(auth.uid).exists()",
+              ".validate": "newData.hasChildren(['transcript', 'similarity', 'matched']) && newData.child('transcript').isString() && newData.child('similarity').isNumber() && newData.child('similarity').val() >= 0 && newData.child('similarity').val() <= 1 && newData.child('matched').isBoolean()"
+            }
+          },
+          "verifiedBy": {
+            ".write": "auth != null && auth.uid === newData.val() && !data.exists() && root.child('rooms').child($roomId).child('participants').child(auth.uid).exists() && root.child('messages').child($roomId).child($messageId).child('senderUid').val() !== auth.uid && root.child('messages').child($roomId).child($messageId).child('readings').child(auth.uid).child('matched').val() === true"
+          }
+        }
+      }
+    },
+    "invites": {
+      "$recipientUid": {
+        ".read": "auth != null && auth.uid === $recipientUid",
+        "$inviteId": {
+          ".write": "auth != null && (auth.uid === $recipientUid || (!data.exists() && newData.child('senderUid').val() === auth.uid))"
+        }
+      }
+    }
+  }
+}
